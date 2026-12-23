@@ -57,7 +57,9 @@ def parse_wasm(interface: str) -> tuple[set[str], dict[str, int], set[tuple[str,
             errors[name] = int(value)
 
     events = set()
-    for topics in re.findall(r"contractevent\(topics = \[([^\]]+)\]\)", interface):
+    # stellar-cli 28 prints `contractevent(topics = [...])`; 30 adds
+    # `, data_format = "..."` after the list, so match only up to the list.
+    for topics in re.findall(r"contractevent\(topics = \[([^\]]+)\]", interface):
         events.add(tuple(re.findall(r'"([^"]+)"', topics)))
 
     return functions, errors, events

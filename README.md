@@ -378,7 +378,7 @@ summing SAC transfer and channel events for the period and flagging mismatches.
    by hand. Use `wasm32v1-none` throughout — never `wasm32-unknown-unknown`, which the
    Soroban runtime rejects and which isn't even supported for these contracts past
    Rust 1.82.
-4. Install the Stellar CLI: `cargo install --locked stellar-cli` (`28.0.0` or newer).
+4. Install the Stellar CLI: `cargo install --locked stellar-cli` (`30.0.0` or newer; `soroban-sdk` 30 refuses to build with an older one).
 5. Pick a network: `stellar network ls` shows the built-ins, in this order — `local`,
    `futurenet`, `mainnet`, `testnet`. `testnet` has a default public RPC URL; `mainnet`
    needs your own (see `scripts/deploy-mainnet.sh`).

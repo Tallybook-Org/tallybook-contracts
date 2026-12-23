@@ -76,11 +76,12 @@ These are the genuine sources. Check them on the cadence below; file only what t
 surface.
 
 ### Upstream version movement
-- `soroban-sdk` — currently pinned at `=27.0.6`. `28.0.0-rc.1` exists as a prerelease. When
-  28.0.0 goes stable, that is a real issue: read the changelog, check whether the pinned
-  MSRV floor moves, and file a scoped upgrade issue with the actual breaking changes named.
+- `soroban-sdk` — currently pinned at `=30.1.0` (moved from `27.0.6` on 23 December 2026, for
+  Protocol 30). Dependabot opens a separate pull request for every soroban-sdk release. Treat
+  each one as a real issue: read the changelog, check whether the pinned MSRV floor moves, and
+  compare the compiled interface before and after.
   Check with: `curl -s https://crates.io/api/v1/crates/soroban-sdk | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['crate']['max_stable_version'])"`
-- `stellar-cli` — currently 28.0.0. New releases may change flag names or fix the
+- `stellar-cli` — CI pins 30.1.0 (`soroban-sdk` 30 needs 30.0.0 or newer). New releases may change flag names or fix the
   authorization-entry gap documented in `developers/invoking.md`. If a release fixes that
   gap, the docs page becomes wrong and that is an issue.
 - Rust stable — the pin is 1.98.1. A new stable release is not automatically an issue; only
