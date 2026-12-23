@@ -19,6 +19,7 @@
 - [statement_registry](contracts/statement-registry.md)
 - [Merkle verification](contracts/merkle.md)
 - [Errors](contracts/errors.md)
+- [Costs](contracts/costs.md)
 
 # Guides
 

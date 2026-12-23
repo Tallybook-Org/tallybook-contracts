@@ -1,0 +1,23 @@
+{
+  "about": "Measured by `cargo test -p statement-registry cost` against the compiled wasm, auth mocked (no signature checks), fees from the soroban-sdk mainnet fee snapshot, in stroops.",
+  "calls": [
+    {"call": "price_book.publish (first version)", "instructions": 542349, "mem_bytes": 1239371, "read_entries": 7, "write_entries": 4, "write_bytes": 828, "fee_stroops": 48210131},
+    {"call": "price_book.get_version", "instructions": 383893, "mem_bytes": 1220452, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 269},
+    {"call": "price_book.latest", "instructions": 359935, "mem_bytes": 1218412, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 252},
+    {"call": "price_book.version_at (1 version)", "instructions": 376287, "mem_bytes": 1219044, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 264},
+    {"call": "price_book.extend_version_ttl", "instructions": 415487, "mem_bytes": 1221515, "read_entries": 4, "write_entries": 0, "write_bytes": 0, "fee_stroops": 291},
+    {"call": "price_book.publish (256th version, the cap)", "instructions": 2661303, "mem_bytes": 1861954, "read_entries": 7, "write_entries": 4, "write_bytes": 18168, "fee_stroops": 31920557},
+    {"call": "price_book.version_at (256 versions)", "instructions": 975617, "mem_bytes": 1321776, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 683},
+    {"call": "statement_registry.anchor (first for the pair)", "instructions": 2681493, "mem_bytes": 2741019, "read_entries": 10, "write_entries": 4, "write_bytes": 1128, "fee_stroops": 66462373},
+    {"call": "statement_registry.get_statement", "instructions": 511665, "mem_bytes": 1277979, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 359},
+    {"call": "statement_registry.list_statements (2 statements)", "instructions": 449378, "mem_bytes": 1274410, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 315},
+    {"call": "statement_registry.verify_usage (20-node proof)", "instructions": 788380, "mem_bytes": 1283450, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 552},
+    {"call": "statement_registry.verify_charge (20-node proof)", "instructions": 845300, "mem_bytes": 1298140, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 592},
+    {"call": "statement_registry.verify_charge (32-node proof, the cap)", "instructions": 1031264, "mem_bytes": 1302460, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 722},
+    {"call": "statement_registry.extend_statement_ttl", "instructions": 622205, "mem_bytes": 1313914, "read_entries": 4, "write_entries": 0, "write_bytes": 0, "fee_stroops": 436},
+    {"call": "statement_registry.open_dispute", "instructions": 1334394, "mem_bytes": 1512792, "read_entries": 6, "write_entries": 3, "write_bytes": 1200, "fee_stroops": 26302034},
+    {"call": "statement_registry.resolve_dispute", "instructions": 1400082, "mem_bytes": 1519027, "read_entries": 8, "write_entries": 4, "write_bytes": 1312, "fee_stroops": 6843878},
+    {"call": "statement_registry.anchor (500th for the pair, the cap)", "instructions": 3856054, "mem_bytes": 3084419, "read_entries": 10, "write_entries": 4, "write_bytes": 7116, "fee_stroops": 47485771},
+    {"call": "statement_registry.list_statements (500 statements)", "instructions": 464752, "mem_bytes": 1346802, "read_entries": 3, "write_entries": 0, "write_bytes": 0, "fee_stroops": 326}
+  ]
+}

@@ -2283,3 +2283,329 @@ mod merkle_properties {
         }
     }
 }
+
+/// Resource cost of every public function of both contracts, measured
+/// against the real compiled wasm (a natively registered contract would
+/// skip VM instantiation and execution, which is most of the cost), and
+/// compared with the committed baseline in `fixtures/costs.json`.
+///
+/// A change that makes any measured call more than `TOLERANCE_PERCENT`
+/// more expensive in instructions, memory or estimated fee fails CI, so
+/// a cost regression has to be noticed and the baseline refreshed on
+/// purpose. Regenerate with
+/// `TALLYBOOK_WRITE_FIXTURES=1 cargo test -p statement-registry cost`.
+///
+/// Auth is mocked, so these numbers leave out signature verification,
+/// which a real transaction adds for each signer. Fees use the SDK's
+/// built-in mainnet fee snapshot.
+mod cost {
+    use std::{format, fs, string::String as StdString, vec::Vec as StdVec};
+
+    use soroban_sdk::testutils::{EnvTestConfig, Ledger as _, LedgerInfo};
+    use soroban_sdk::{String, Vec};
+
+    use crate::leaf::{leaf_hash, UsageRecord};
+    use crate::merkle::fold;
+
+    use super::*;
+
+    // The generated client mirrors anchor's twelve parameters, which the
+    // contract itself allows the same way.
+    #[allow(clippy::too_many_arguments)]
+    mod registry_wasm {
+        soroban_sdk::contractimport!(
+            file = "../../target/wasm32v1-none/release/statement_registry.wasm"
+        );
+    }
+
+    const FIXTURE_PATH: &str = "../../fixtures/costs.json";
+    const TOLERANCE_PERCENT: i64 = 10;
+
+    /// One measured call.
+    struct Cost {
+        name: &'static str,
+        instructions: i64,
+        mem_bytes: i64,
+        read_entries: u32,
+        write_entries: u32,
+        write_bytes: u32,
+        fee_stroops: i64,
+    }
+
+    fn measure(env: &Env, name: &'static str) -> Cost {
+        let resources = env.cost_estimate().resources();
+        let fee = env.cost_estimate().fee();
+        Cost {
+            name,
+            instructions: resources.instructions,
+            mem_bytes: resources.mem_bytes,
+            read_entries: resources.disk_read_entries + resources.memory_read_entries,
+            write_entries: resources.write_entries,
+            write_bytes: resources.write_bytes,
+            fee_stroops: fee.total,
+        }
+    }
+
+    fn ledger_at(env: &Env, sequence: u32) {
+        env.ledger().set(LedgerInfo { sequence_number: sequence, ..env.ledger().get() });
+    }
+
+    /// A proof of `depth` sibling nodes and the root `leaf` folds to with
+    /// it, built with the contract's own fold so the call verifies true.
+    fn proof_and_root(env: &Env, leaf: &BytesN<32>, depth: u32) -> (Vec<BytesN<32>>, BytesN<32>) {
+        let mut proof = Vec::new(env);
+        for i in 0..depth {
+            proof.push_back(BytesN::from_array(
+                env,
+                &[(i as u8).wrapping_mul(7).wrapping_add(1); 32],
+            ));
+        }
+        let root = fold(env, leaf.clone(), &proof);
+        (proof, root)
+    }
+
+    fn measure_all() -> StdVec<Cost> {
+        // No snapshot: the run makes about 800 calls, and its snapshot
+        // would be megabytes of state that the baseline already sums up.
+        let env = Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false });
+        env.mock_all_auths();
+        let mut costs = StdVec::new();
+
+        let price_book_id = env.register(crate::price_book::WASM, (Address::generate(&env),));
+        let registry_id =
+            env.register(registry_wasm::WASM, (Address::generate(&env), price_book_id.clone()));
+        let price_book = crate::price_book::Client::new(&env, &price_book_id);
+        let registry = registry_wasm::Client::new(&env, &registry_id);
+
+        let operator = Address::generate(&env);
+        let consumer = Address::generate(&env);
+        let token = Address::generate(&env);
+        let uri = String::from_str(&env, "https://example.com/tallybook/schedule-v1.json");
+        let schedule_hash = BytesN::from_array(&env, &[9u8; 32]);
+
+        // price_book
+        ledger_at(&env, 1_000);
+        price_book.publish(&operator, &schedule_hash, &uri, &1_000);
+        costs.push(measure(&env, "price_book.publish (first version)"));
+
+        price_book.get_version(&operator, &1);
+        costs.push(measure(&env, "price_book.get_version"));
+
+        price_book.latest(&operator);
+        costs.push(measure(&env, "price_book.latest"));
+
+        price_book.version_at(&operator, &1_000);
+        costs.push(measure(&env, "price_book.version_at (1 version)"));
+
+        price_book.extend_version_ttl(&operator, &1, &518_400);
+        costs.push(measure(&env, "price_book.extend_version_ttl"));
+
+        // A second operator fills its timeline to the cap, for the worst
+        // case of the two calls whose cost grows with it.
+        let busy_operator = Address::generate(&env);
+        for i in 0..(storage_caps::TIMELINE_CAP - 1) {
+            price_book.publish(&busy_operator, &schedule_hash, &uri, &(1_000 + i));
+        }
+        price_book.publish(
+            &busy_operator,
+            &schedule_hash,
+            &uri,
+            &(1_000 + storage_caps::TIMELINE_CAP - 1),
+        );
+        costs.push(measure(&env, "price_book.publish (256th version, the cap)"));
+
+        price_book.version_at(&busy_operator, &1_128);
+        costs.push(measure(&env, "price_book.version_at (256 versions)"));
+
+        // statement_registry
+        ledger_at(&env, 2_000);
+        let record = UsageRecord {
+            amount: 100_000,
+            consumer: consumer.clone(),
+            endpoint: BytesN::from_array(&env, &[0xec; 32]),
+            ledger: 1_500,
+            price_v: 1,
+            reqid: BytesN::from_array(&env, &[0xab; 32]),
+            units: 1,
+        };
+        let leaf = leaf_hash(&env, &record);
+        let (proof_20, root_20) = proof_and_root(&env, &leaf, 20);
+        let (proof_32, root_32) = proof_and_root(&env, &leaf, storage_caps::MAX_PROOF_NODES);
+
+        let anchor = |usage_root: &BytesN<32>, consumer: &Address| {
+            registry.anchor(
+                &operator,
+                consumer,
+                &1_000,
+                &1_999,
+                usage_root,
+                &1_000_000,
+                &token,
+                &100_000_000_000,
+                &100_000_000_000,
+                &1,
+                &registry_wasm::Protocol::X402,
+                &None,
+            )
+        };
+
+        let seq_20 = anchor(&root_20, &consumer);
+        costs.push(measure(&env, "statement_registry.anchor (first for the pair)"));
+        let seq_32 = anchor(&root_32, &consumer);
+
+        registry.get_statement(&operator, &seq_20);
+        costs.push(measure(&env, "statement_registry.get_statement"));
+
+        registry.list_statements(&operator, &consumer);
+        costs.push(measure(&env, "statement_registry.list_statements (2 statements)"));
+
+        assert!(registry.verify_usage(&operator, &seq_20, &leaf, &proof_20));
+        costs.push(measure(&env, "statement_registry.verify_usage (20-node proof)"));
+
+        let wasm_record = registry_wasm::UsageRecord {
+            amount: record.amount,
+            consumer: record.consumer.clone(),
+            endpoint: record.endpoint.clone(),
+            ledger: record.ledger,
+            price_v: record.price_v,
+            reqid: record.reqid.clone(),
+            units: record.units,
+        };
+        assert!(registry.verify_charge(&operator, &seq_20, &wasm_record, &proof_20));
+        costs.push(measure(&env, "statement_registry.verify_charge (20-node proof)"));
+
+        assert!(registry.verify_charge(&operator, &seq_32, &wasm_record, &proof_32));
+        costs.push(measure(&env, "statement_registry.verify_charge (32-node proof, the cap)"));
+
+        registry.extend_statement_ttl(&operator, &seq_20, &518_400);
+        costs.push(measure(&env, "statement_registry.extend_statement_ttl"));
+
+        registry.open_dispute(&operator, &seq_20, &consumer, &BytesN::from_array(&env, &[5u8; 32]));
+        costs.push(measure(&env, "statement_registry.open_dispute"));
+
+        registry.resolve_dispute(
+            &operator,
+            &seq_20,
+            &BytesN::from_array(&env, &[6u8; 32]),
+            &50_000,
+        );
+        costs.push(measure(&env, "statement_registry.resolve_dispute"));
+
+        // The worst case for anchor: the pair's index one short of its cap.
+        let busy_consumer = Address::generate(&env);
+        for _ in 0..(storage_caps::CONSUMER_IDX_CAP - 1) {
+            anchor(&root_20, &busy_consumer);
+        }
+        anchor(&root_20, &busy_consumer);
+        costs.push(measure(&env, "statement_registry.anchor (500th for the pair, the cap)"));
+
+        registry.list_statements(&operator, &busy_consumer);
+        costs.push(measure(&env, "statement_registry.list_statements (500 statements)"));
+
+        costs
+    }
+
+    /// The caps the worst cases above are measured at. The registry's two
+    /// come from its own storage module. price_book's timeline cap lives
+    /// in the other crate, so it is restated here: if it ever changes,
+    /// publish past 256 fails or stops short and this test says so.
+    mod storage_caps {
+        pub const TIMELINE_CAP: u32 = 256;
+        pub const CONSUMER_IDX_CAP: u32 = crate::storage::CONSUMER_IDX_CAP;
+        pub const MAX_PROOF_NODES: u32 = crate::storage::MAX_PROOF_NODES;
+    }
+
+    fn render(costs: &[Cost]) -> StdString {
+        let mut out = StdString::from("{\n");
+        out.push_str(
+            "  \"about\": \"Measured by `cargo test -p statement-registry cost` against the compiled wasm, auth mocked (no signature checks), fees from the soroban-sdk mainnet fee snapshot, in stroops.\",\n",
+        );
+        out.push_str("  \"calls\": [\n");
+        for (i, c) in costs.iter().enumerate() {
+            out.push_str(&format!(
+                "    {{\"call\": \"{}\", \"instructions\": {}, \"mem_bytes\": {}, \"read_entries\": {}, \"write_entries\": {}, \"write_bytes\": {}, \"fee_stroops\": {}}}{}\n",
+                c.name,
+                c.instructions,
+                c.mem_bytes,
+                c.read_entries,
+                c.write_entries,
+                c.write_bytes,
+                c.fee_stroops,
+                if i + 1 == costs.len() { "" } else { "," }
+            ));
+        }
+        out.push_str("  ]\n}\n");
+        out
+    }
+
+    /// Reads one integer field for `call` out of the committed fixture.
+    fn baseline(fixture: &str, call: &str, field: &str) -> Option<i64> {
+        let line = fixture.lines().find(|l| l.contains(&format!("\"call\": \"{call}\"")))?;
+        let key = format!("\"{field}\": ");
+        let start = line.find(&key)? + key.len();
+        let digits: StdString = line[start..].chars().take_while(|c| c.is_ascii_digit()).collect();
+        digits.parse().ok()
+    }
+
+    #[test]
+    fn cost_of_every_call_stays_within_the_committed_baseline() {
+        let costs = measure_all();
+        let rendered = render(&costs);
+
+        if std::env::var("TALLYBOOK_WRITE_FIXTURES").is_ok() {
+            fs::write(FIXTURE_PATH, rendered).expect("write fixtures/costs.json");
+            return;
+        }
+
+        let committed = fs::read_to_string(FIXTURE_PATH).expect("read fixtures/costs.json");
+        let mut failures = StdVec::new();
+        for c in &costs {
+            for (field, now) in [
+                ("instructions", c.instructions),
+                ("mem_bytes", c.mem_bytes),
+                ("fee_stroops", c.fee_stroops),
+            ] {
+                match baseline(&committed, c.name, field) {
+                    None => failures.push(format!("{}: no {field} in the baseline", c.name)),
+                    Some(base) if now * 100 > base * (100 + TOLERANCE_PERCENT) => {
+                        failures.push(format!(
+                            "{}: {field} rose from {base} to {now}, more than {TOLERANCE_PERCENT}%",
+                            c.name
+                        ))
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        let measured = costs.len();
+        let committed_calls = committed.matches("\"call\": ").count();
+        if committed_calls != measured {
+            failures.push(format!(
+                "the baseline lists {committed_calls} calls but {measured} were measured"
+            ));
+        }
+        assert!(
+            failures.is_empty(),
+            "cost regression against fixtures/costs.json (refresh it on purpose with TALLYBOOK_WRITE_FIXTURES=1 if the rise is intended):\n{}",
+            failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn baseline_parser_reads_the_fields_it_compares() {
+        let costs = [Cost {
+            name: "x.y (z)",
+            instructions: 12,
+            mem_bytes: 34,
+            read_entries: 1,
+            write_entries: 2,
+            write_bytes: 3,
+            fee_stroops: 56,
+        }];
+        let rendered = render(&costs);
+        assert_eq!(baseline(&rendered, "x.y (z)", "instructions"), Some(12));
+        assert_eq!(baseline(&rendered, "x.y (z)", "mem_bytes"), Some(34));
+        assert_eq!(baseline(&rendered, "x.y (z)", "fee_stroops"), Some(56));
+        assert_eq!(baseline(&rendered, "missing", "instructions"), None);
+    }
+}
