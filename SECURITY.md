@@ -15,6 +15,12 @@ with this repo's own.
 Do not deploy either contract in this repository, or any system built on top of them,
 to hold or move real funds without an independent security audit first.
 
+## Threat model
+
+[docs/src/contracts/threat-model.md](docs/src/contracts/threat-model.md) lists every
+security promise the contracts make, the test that proves each one, and what the
+contracts don't protect against. CI fails if a test it names stops existing.
+
 ## Reporting a vulnerability
 
 Report suspected vulnerabilities privately, not in a public GitHub issue: open a
