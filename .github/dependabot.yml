@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # GitHub Actions updates come as one weekly pull request.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Cargo updates are NOT grouped: soroban-sdk is pinned to the exact
+  # version CLAUDE.md section 3 verified, and a bump changes the contracts'
+  # compiled interface, so each one needs its own review and its own
+  # justification commit. Patch releases of everything else may come
+  # together.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      patch-updates:
+        update-types:
+          - "patch"
+        exclude-patterns:
+          - "soroban-sdk"
