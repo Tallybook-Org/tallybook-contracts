@@ -411,3 +411,54 @@ null
 ```
 
 `null` is `Ok(())` — success, no return value.
+
+## The whole flow in one script
+
+[`scripts/testnet-dispute-flow.py`](https://github.com/Tallybook-Org/tallybook-contracts/blob/main/scripts/testnet-dispute-flow.py)
+runs everything on this page from nothing, against fresh contracts of its own rather than
+the deployment above. It makes two throwaway friendbot-funded accounts, deploys both
+contracts from `target/`, publishes a price, waits for a billing period to close,
+anchors a statement over a real four-record usage tree, checks one record with
+`verify_charge` and then the same record with its amount changed, opens a dispute as the
+consumer, and resolves it with a credit signed by both parties in one transaction. Any
+step that fails stops the run. Keys exist only in memory, and no secret is printed.
+
+```sh
+make build
+pip install stellar-sdk
+python3 scripts/testnet-dispute-flow.py
+```
+
+The `testnet-scenario` workflow runs it whenever the script changes, and on demand from
+the Actions tab, with every transaction linked in the job summary. This is its first
+successful run, on the soroban-sdk 30.1.0 build, from the workflow on 23 December 2026:
+
+```
+Throwaway testnet accounts, made for this run only:
+  operator  GBKA7PYPHF2BI7PFWEPRMVXGB2WYAGBVBMAJA4FG43F4IVGZZAE2C3QV
+  consumer  GBHJGQQCYK7PBLS2V2PUQZQ7MCGIB2D6E4XFTNVRNEYEILSOQWEGSQOV
+Deploy fresh contracts:
+  upload price_book.wasm: https://stellar.expert/explorer/testnet/tx/4e2a67763daffcb962dcb326a8ee554ae8562a9774fd1ea9a4942002eba1feb8
+  upload statement_registry.wasm: https://stellar.expert/explorer/testnet/tx/1e8e368fdf089a3c236f23e9d4dd7302208cc23db9743267227628991f6da47b
+  deploy price_book: https://stellar.expert/explorer/testnet/tx/d491497dd6196d06d3e9b24e6c83dbec94328562ce04b3aab9032d49d7300385
+  deploy statement_registry: https://stellar.expert/explorer/testnet/tx/b1fb5d13d8ad422903553f2ae261854b0bcde5564905bc40319cd36549c407ea
+  price_book          CBQI57Z7JT5KDC6KEGVOZVQQNOQ654YOD2JWYN6KPUBQ6IEWWGIMZ22A
+  statement_registry  CBAEYNA3PMN5O3T6AZI5XTXCTDNMDAZWRQHOQIOWIXEMH2FYPO6M5BNH
+Publish a price, then anchor a statement once its period has closed:
+  publish price version: https://stellar.expert/explorer/testnet/tx/67c5e0ca4a2c1812ba4a17f39d8cac4350239fece3f110a50a9f7678f992d0a5
+  anchor statement (4 records): https://stellar.expert/explorer/testnet/tx/3ee10223f670d88a82c93c08500135a832921b83107e6b1a8c915c4794c8ef9f
+Check one record of the bill:
+  verify_charge, record 3 as billed:       True
+  verify_charge, same record, amount + 1:  False
+Dispute it and resolve it:
+  open_dispute (consumer signs): https://stellar.expert/explorer/testnet/tx/db0fe50b3b75a3389b4e5bfd8a0c273011a1720f59e24a27e45e759413c9337a
+  resolve_dispute (operator and consumer both sign): https://stellar.expert/explorer/testnet/tx/00ed54a2fa3af72f7763546af836921454607139168c8babb4744209657828d6
+End state:
+  status after open_dispute:     Disputed
+  status after resolve_dispute:  Resolved
+  amount_credited:               100000
+Done: published, anchored, verified, disputed and resolved on testnet.
+```
+
+The accounts and contracts in that run were made for it alone. Statements `seq: 1` and
+`seq: 2` on the deployment above are untouched.
