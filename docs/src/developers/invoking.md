@@ -430,8 +430,8 @@ python3 scripts/testnet-dispute-flow.py
 ```
 
 The `testnet-scenario` workflow runs it whenever the script changes, and on demand from
-the Actions tab, with every transaction linked in the job summary. This is the first
-run, on the soroban-sdk 30.1.0 build, from the workflow on 23 December 2026:
+the Actions tab, with every transaction linked in the job summary. This is its first
+successful run, on the soroban-sdk 30.1.0 build, from the workflow on 23 December 2026:
 
 ```
 Throwaway testnet accounts, made for this run only:
