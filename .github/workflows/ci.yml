@@ -119,6 +119,44 @@ jobs:
           print("required checks:", ", ".join(cfg["required_checks"]))
           PY
 
+  buyer-verifier:
+    name: buyer-verifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Offline tests, standard library only
+        run: python3 -I scripts/test_verify_charge.py
+
+      # stellar-sdk is pinned exactly. It is only needed for the on-chain
+      # half of scripts/verify-charge.py; the offline check stays stdlib.
+      - name: Install stellar-sdk
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sdk"
+          "$RUNNER_TEMP/sdk/bin/python" -m pip install --quiet stellar-sdk==17.1.0
+          "$RUNNER_TEMP/sdk/bin/python" -I -c "import stellar_sdk; print('stellar-sdk', stellar_sdk.__version__)"
+
+      - name: All tests, including the on-chain half against a fake RPC
+        run: '"$RUNNER_TEMP/sdk/bin/python" -I scripts/test_verify_charge.py'
+
+      # The documented statement from docs/src/guides/verifying-a-charge.md,
+      # asked of the live testnet deployment. Not a gate on the pull request:
+      # testnet resets and archived entries are outside this repo's control.
+      - name: Live check against the testnet deployment
+        continue-on-error: true
+        run: |
+          "$RUNNER_TEMP/sdk/bin/python" -I scripts/verify-charge.py - --network testnet <<'JSON'
+          {"operator": "GDOLCHAOYP63BEHGAUJJS5IVQNUXLPBWCHO2HZRBTZRU52XBMW2TRJLM",
+           "seq": 1,
+           "record": {"amount": "100000",
+                      "consumer": "GAJ46LDZSSYAB4YY6VMPM763P652ZROT7TBG3YYE3BZBAUZDXYDDK6OY",
+                      "endpoint_method": "GET", "endpoint_path": "/v1/search",
+                      "ledger": 5510357, "price_v": 1,
+                      "reqid": "abababababababababababababababababababababababababababababababab",
+                      "units": 1},
+           "proof": []}
+          JSON
+
   ci:
     runs-on: ubuntu-latest
     steps:
