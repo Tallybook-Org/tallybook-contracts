@@ -236,6 +236,63 @@ null
 `null` is `Ok(())` — success, no return value. Neither call needed the operator's
 authorization, and neither caller was a party to the statement.
 
+## 7. All of this in one command
+
+`scripts/verify-charge.py` does step 3 from a single invoice line, with no `stellar-cli`
+install and no account of your own. Save the line as JSON:
+
+```json
+{"operator": "GDOLCHAOYP63BEHGAUJJS5IVQNUXLPBWCHO2HZRBTZRU52XBMW2TRJLM",
+ "seq": 1,
+ "record": {"amount": "100000",
+            "consumer": "GAJ46LDZSSYAB4YY6VMPM763P652ZROT7TBG3YYE3BZBAUZDXYDDK6OY",
+            "endpoint_method": "GET", "endpoint_path": "/v1/search",
+            "ledger": 5510357, "price_v": 1,
+            "reqid": "abababababababababababababababababababababababababababababababab",
+            "units": 1},
+ "proof": []}
+```
+
+`endpoint` can be given as its 64-hex hash, or as `endpoint_method` and `endpoint_path`,
+and the tool hashes them the way the collector does. The contract ID comes from
+`--contract`, then the line's own `contract_id`, then `TB_STATEMENT_REGISTRY_ID`, then
+the testnet deployment above.
+
+The tool checks the line twice, in two independent ways. Offline, with nothing but the
+Python standard library, it rebuilds the record's XDR bytes, derives the leaf and folds
+the proof exactly as the contract does. Give it the anchored root with `--root` and it
+compares. This output is real:
+
+```
+$ python3 scripts/verify-charge.py line.json --root 4156f949f4e7601dcbaaef2fe0536362c13bb40fd8e0bc57e1f2126ee75df860
+leaf:          4156f949f4e7601dcbaaef2fe0536362c13bb40fd8e0bc57e1f2126ee75df860
+offline root:  4156f949f4e7601dcbaaef2fe0536362c13bb40fd8e0bc57e1f2126ee75df860
+expected root: 4156f949f4e7601dcbaaef2fe0536362c13bb40fd8e0bc57e1f2126ee75df860
+verdict:       yes (offline fold)
+```
+
+The same line with `amount` changed to `100001`:
+
+```
+leaf:          0d3918b08c879c98b6c42439fb26be8fab510f20efc4e1ded1e9e4612b73fe82
+offline root:  0d3918b08c879c98b6c42439fb26be8fab510f20efc4e1ded1e9e4612b73fe82
+expected root: 4156f949f4e7601dcbaaef2fe0536362c13bb40fd8e0bc57e1f2126ee75df860
+verdict:       no (offline fold)
+```
+
+With `--network testnet` (this needs `pip install stellar-sdk`) it asks the deployed
+contract instead. It reads the statement with `get_statement`, shows the anchored
+`usage_root` beside its own, and simulates `verify_charge`. A simulation signs nothing
+and submits nothing, which is why no key is needed. Contract errors come back by name,
+so `#15` reads as `RecordConsumerMismatch`. The exit status is `0` for yes, `1` for no
+and `2` when the line can't be checked, so it works in a script.
+
+CI runs the tool's tests on every pull request: the offline half against the same
+committed vectors in `fixtures/merkle/` that the Rust tests use, and the on-chain half
+against a fake RPC server. It also runs this exact line against the live testnet
+deployment, as a check that doesn't block a merge, because a testnet reset is outside
+this repo's control.
+
 ## If the charge is wrong
 
 Nothing above changes the bill; it only tells you whether the bill matches the chain. If

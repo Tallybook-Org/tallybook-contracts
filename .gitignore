@@ -7,3 +7,5 @@
 Cargo.lock.bak
 .DS_Store
 /docs/book/
+__pycache__/
+*.pyc

@@ -33,7 +33,8 @@ format), the merkle proof for it, and the statement's `seq`. Then call
 `verify_usage(operator, seq, leaf, proof)`. It returns `true` if that request is
 genuinely part of what the root commits to, `false` if it isn't — a `false` isn't an
 error, it's the answer. [Verifying a charge](verifying-a-charge.md) walks through this
-against a real statement, with real commands.
+against a real statement, with real commands, and ends with
+`scripts/verify-charge.py`, which does the whole check from one invoice line.
 
 ## Disputing a charge
 
