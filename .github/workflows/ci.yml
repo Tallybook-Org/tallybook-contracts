@@ -181,6 +181,14 @@ jobs:
       - name: cargo test
         run: make test
 
+      # docs/src/contracts/threat-model.md backs every security promise
+      # with a named test. A renamed or deleted test would leave its
+      # promise reading as proven, so every name there must still exist.
+      - name: threat model names only real tests
+        run: |
+          python3 scripts/check-threat-model.py --selftest
+          python3 scripts/check-threat-model.py
+
       # The deploy scripts are not exercised by cargo test: they shell out to
       # stellar-cli against a live network. This drives them against a stub
       # stellar binary instead, which is enough to catch a regression in the

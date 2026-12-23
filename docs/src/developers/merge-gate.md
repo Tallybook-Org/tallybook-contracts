@@ -21,7 +21,7 @@ request cannot change how it is judged.
 ## How a pull request gets merged
 
 1. The contributor opens the pull request. `auto-merge` shows as pending:
-   "Waiting for @ciscokwiz to approve <commit>".
+   "Waiting for @ciscokwiz to approve &lt;commit&gt;".
 2. A maintainer approves **the latest commit**, in one of three ways:
    - **Files changed → Review changes → Approve → Submit review**.
    - A comment that is just `/approve`. It covers the commit that was
