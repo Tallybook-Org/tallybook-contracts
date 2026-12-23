@@ -34,6 +34,7 @@ import os
 import pathlib
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from stellar_sdk import (
@@ -65,9 +66,20 @@ def say(text):
 
 
 def fund(keypair):
-    with urllib.request.urlopen(f"{FRIENDBOT}/?addr={keypair.public_key}", timeout=60) as response:
-        if response.status != 200:
-            raise SystemExit(f"friendbot refused {keypair.public_key}: HTTP {response.status}")
+    # friendbot turns away urllib's default User-Agent with a 403, so the
+    # request names itself. A few retries cover friendbot's own hiccups.
+    request = urllib.request.Request(
+        f"{FRIENDBOT}/?addr={keypair.public_key}",
+        headers={"User-Agent": "tallybook-contracts-testnet-scenario"},
+    )
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=60):
+                return
+        except urllib.error.HTTPError as exc:
+            if attempt == 3:
+                raise SystemExit(f"friendbot refused {keypair.public_key}: HTTP {exc.code}") from exc
+            time.sleep(5 * (attempt + 1))
 
 
 def submit(label, signer, build, co_signer=None):
