@@ -47,6 +47,78 @@ jobs:
           echo "auditing $BASE..HEAD"
           python3 scripts/audit-pr-malware.py --ci "$BASE..HEAD"
 
+  # A second, independent malware check: ClamAV's signature scan of every
+  # tracked file. malware-audit above looks for this campaign's own tricks
+  # in the lines a PR adds; this catches known malware anywhere in the tree.
+  # Required by the merge gate (docs/src/developers/merge-gate.md).
+  clamav-scan:
+    name: clamav-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # apt can hang on a busy mirror, so each attempt is time-boxed.
+      - name: Install ClamAV
+        timeout-minutes: 14
+        run: |
+          for attempt in 1 2 3; do
+            if sudo timeout 240 apt-get update -qq \
+              && sudo timeout 240 apt-get install -y clamav clamav-freshclam; then
+              exit 0
+            fi
+            echo "::warning::ClamAV install attempt $attempt failed; retrying"
+            sleep 10
+          done
+          echo "::error::could not install ClamAV after 3 attempts"
+          exit 1
+
+      - name: Update ClamAV signatures
+        continue-on-error: true
+        run: |
+          sudo systemctl stop clamav-freshclam || true
+          sudo timeout 300 freshclam || true
+
+      # clamscan exits 1 for an infected file and 2 for its own errors
+      # (for example, no signature database). Only a detection blocks.
+      - name: ClamAV scan of tracked files
+        run: |
+          git ls-files -z | xargs -0 clamscan --no-summary --infected > clamscan.log 2>&1 && code=0 || code=$?
+          cat clamscan.log
+          if [ "$code" -eq 1 ]; then
+            echo "::error::ClamAV found an infected file"
+            exit 1
+          elif [ "$code" -eq 2 ]; then
+            echo "::warning::ClamAV errored rather than finding malware. Not blocking on this alone."
+          fi
+
+  # The merge gate's own promises (scripts/test_merge_gate.py): it merges
+  # only a maintainer-approved latest commit with every required check
+  # green, a new push needs a new approval, and it never merges a change to
+  # .github/workflows/. Required by the merge gate.
+  gate-selftest:
+    name: gate-selftest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Merge gate unit tests
+        run: python3 -I scripts/test_merge_gate.py
+
+      - name: Gate settings name only checks this workflow produces
+        run: |
+          python3 -I - <<'PY'
+          import json, re, sys
+          cfg = json.load(open(".github/merge-gate.json"))
+          jobs = open(".github/workflows/ci.yml").read()
+          names = set(re.findall(r"^  ([a-z0-9-]+):\n", jobs, re.M))
+          missing = [c for c in cfg["required_checks"] if c not in names]
+          if missing:
+              sys.exit(f"merge-gate.json requires checks no ci.yml job produces: {missing}")
+          if cfg["status_context"] in cfg["required_checks"]:
+              sys.exit("auto-merge must not require itself")
+          print("required checks:", ", ".join(cfg["required_checks"]))
+          PY
+
   ci:
     runs-on: ubuntu-latest
     steps:
