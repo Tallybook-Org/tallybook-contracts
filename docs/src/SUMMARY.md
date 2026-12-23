@@ -31,6 +31,7 @@
 - [Local setup](developers/local-setup.md)
 - [Deploying](developers/deploying.md)
 - [Invoking](developers/invoking.md)
+- [The merge gate](developers/merge-gate.md)
 
 ---
 
