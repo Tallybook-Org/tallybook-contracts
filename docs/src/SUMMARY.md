@@ -18,8 +18,8 @@
 - [price_book](contracts/price-book.md)
 - [statement_registry](contracts/statement-registry.md)
 - [Merkle verification](contracts/merkle.md)
-- [Errors](contracts/errors.md)
 - [Costs](contracts/costs.md)
+- [Errors](contracts/errors.md)
 
 # Guides
 
