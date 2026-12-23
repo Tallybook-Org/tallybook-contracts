@@ -79,7 +79,7 @@ recipient's documented obligation is to monitor for close events and settle prom
 **Deployed contracts.** Take the addresses and wasm hashes from the repository README —
 do not retype them from memory, copy them from the file. Link each to stellar.expert.
 
-**Versions.** `soroban-sdk` 27.0.6, `stellar-cli` 28.0.0 or newer, Rust build pin 1.98.1,
+**Versions.** `soroban-sdk` 30.1.0, `stellar-cli` 30.0.0 or newer, Rust build pin 1.98.1,
 MSRV floor 1.91.0, target `wasm32v1-none`.
 
 **Facts you must go and get, not guess:**

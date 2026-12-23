@@ -127,11 +127,11 @@ These are verified as current. Pin them.
 
 | Thing | Value |
 |---|---|
-| `soroban-sdk` | `27.0.6` — pinned exactly, `=27.0.6`. Do NOT use `28.0.0-rc.1`; it is a prerelease |
+| `soroban-sdk` | `30.1.0` — pinned exactly, `=30.1.0` (moved from `27.0.6` on 23 December 2026 for Protocol 30; same `rust-version`, no change to the contract surface). Never a prerelease |
 | Rust edition | `2021` |
-| Rust toolchain | Build pin `1.98.1`; MSRV floor `1.91.0`. 1.91.0 is `soroban-sdk` 27.0.6's declared `rust-version`; 1.98.1 is the stable release this project is developed and tested against. Pin an exact version in `rust-toolchain.toml`, never `stable` |
+| Rust toolchain | Build pin `1.98.1`; MSRV floor `1.91.0`. 1.91.0 is `soroban-sdk` 30.1.0's declared `rust-version`, as it was 27.0.6's; 1.98.1 is the stable release this project is developed and tested against. Pin an exact version in `rust-toolchain.toml`, never `stable` |
 | Build target | `wasm32v1-none` — the only wasm target the Soroban runtime supports |
-| `stellar-cli` | `28.0.0` or newer |
+| `stellar-cli` | `30.0.0` or newer; `soroban-sdk` 30 refuses to build with an older one. CI pins `30.1.0` |
 | Build command | `stellar contract build` |
 | License | Apache-2.0 |
 
@@ -168,8 +168,8 @@ greater than or equal to the floor.
 
 - `wasm32v1-none` first exists as a compilation target in Rust 1.84. That is a floor for the
   target, not for the SDK.
-- `soroban-sdk` 27.0.6 declares `rust-version = "1.91.0"` in its own manifest (verified on
-  crates.io; 26.1.1 declares the same).
+- `soroban-sdk` 30.1.0 declares `rust-version = "1.91.0"` in its own manifest, as 27.0.6 and
+  26.1.1 did (verified on crates.io).
 - Transitive dependencies push in the same direction — `block-buffer` 0.11.0 and 0.12.1 are
   edition 2024 and declare `rust-version = "1.85"`, so a 1.84 toolchain fails to even parse
   their manifests.
@@ -193,7 +193,7 @@ license = "Apache-2.0"
 repository = "https://github.com/<org>/tallybook-contracts"
 
 [workspace.dependencies]
-soroban-sdk = "=27.0.6"
+soroban-sdk = "=30.1.0"
 
 [profile.release]
 opt-level = "z"
@@ -948,7 +948,7 @@ Before you report done, confirm every line:
 - [ ] No payment channel code. `one-way-channel` was not forked, vendored, or wrapped.
 - [ ] No token transfers, no balances, no fees, no treasury anywhere.
 - [ ] No metering or per-request state on-chain.
-- [ ] `soroban-sdk` pinned at `=27.0.6`; no prerelease.
+- [ ] `soroban-sdk` pinned exactly (now `=30.1.0`); no prerelease.
 - [ ] `rust-toolchain.toml` pins `channel = "1.98.1"`, not `"stable"`, and lists
       `wasm32v1-none` under `targets`.
 - [ ] `rust-version` in `[workspace.package]` is `1.91.0` — the MSRV floor, deliberately
